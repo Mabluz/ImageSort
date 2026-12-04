@@ -25,6 +25,8 @@ struct SettingsView: View {
                 }
             }
 
+            LocalAISection()
+
             Section("Claude") {
                 Picker("Modell", selection: $claudeModel) {
                     Text("Sonnet (anbefalt)").tag("sonnet")
@@ -45,5 +47,89 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 520)
         .task { claudeStatus = await ClaudeAdvisor.isAvailable() }
+    }
+}
+
+/// Status og knapper for den lokale bildemodellen (Ollama) som brukes til «Sorter dump».
+struct LocalAISection: View {
+    @State private var ollama = OllamaManager.shared
+    @AppStorage(Settings.localModelKey) private var model = LocalVisionClassifier.defaultModel
+
+    var body: some View {
+        Section("Lokal AI (Ollama)") {
+            Picker("Bildemodell", selection: $model) {
+                Text("Qwen 2.5 VL 7B (anbefalt, ~6 GB)").tag("qwen2.5vl:7b")
+                Text("Qwen 2.5 VL 32B (bedre, tregere, ~21 GB)").tag("qwen2.5vl:32b")
+                Text("Gemma 3 12B (~8 GB)").tag("gemma3:12b")
+            }
+            .onChange(of: model) { Task { await ollama.refresh() } }
+
+            LabeledContent("Status") {
+                HStack(spacing: 6) {
+                    statusIcon
+                    Text(statusText)
+                }
+            }
+
+            if let busy = ollama.busy {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let p = ollama.progress {
+                        ProgressView(value: p)
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                    Text(busy).font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                HStack {
+                    switch ollama.state {
+                    case .checking: EmptyView()
+                    case .notInstalled:
+                        Button(ollama.hasBrew ? "Installer Ollama" : "Last ned Ollama …") { Task { await ollama.install() } }
+                            .buttonStyle(.borderedProminent)
+                    case .notRunning:
+                        Button("Start Ollama") { Task { await ollama.start() } }
+                            .buttonStyle(.borderedProminent)
+                    case .modelMissing:
+                        Button("Last ned modellen") { Task { await ollama.pullModel() } }
+                            .buttonStyle(.borderedProminent)
+                    case .ready:
+                        Button("Oppdater modellen") { Task { await ollama.pullModel() } }
+                    }
+                    if ollama.state == .ready || ollama.state == .modelMissing {
+                        Button("Oppdater Ollama") { Task { await ollama.upgrade() } }
+                    }
+                    Spacer()
+                    Button { Task { await ollama.refresh() } } label: { Image(systemName: "arrow.clockwise") }
+                        .help("Sjekk på nytt")
+                }
+            }
+            if let e = ollama.error {
+                Text(e).font(.caption).foregroundStyle(.red)
+            }
+            Text("Brukes av «Sorter dump» til å se hvem som er på bildene. Modellen kjører helt på Macen; ingen bilder sendes ut.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .task { await ollama.refresh() }
+    }
+
+    @ViewBuilder private var statusIcon: some View {
+        switch ollama.state {
+        case .checking: ProgressView().controlSize(.small)
+        case .ready: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        case .modelMissing, .notRunning: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+        case .notInstalled: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+        }
+    }
+
+    private var statusText: String {
+        let v = ollama.version.map { " (v\($0))" } ?? ""
+        switch ollama.state {
+        case .checking: return "Sjekker …"
+        case .notInstalled: return "Ollama er ikke installert"
+        case .notRunning: return "Ollama er installert, men kjører ikke"
+        case .modelMissing: return "Ollama kjører\(v), men modellen mangler"
+        case .ready: return "Klar: Ollama kjører\(v) med \(model)"
+        }
     }
 }

@@ -17,6 +17,26 @@ enum Settings {
     static let defaultThreshold = 0.6
     static let defaultModel = "sonnet"
 
+    static let dumpFolderKey = "dumpFolderPath"
+    static let childrenKey = "children"
+    static let localModelKey = "localVisionModel"
+
+    static let defaultChildren: [Child] = {
+        func d(_ y: Int, _ m: Int, _ day: Int) -> Date {
+            DumpRules.calendar.date(from: DateComponents(year: y, month: m, day: day, hour: 12))!
+        }
+        return [Child(name: "Thomas", birthDate: d(2024, 8, 1)), Child(name: "Håkon", birthDate: d(2019, 8, 19))]
+    }()
+
+    static var children: [Child] {
+        get {
+            guard let data = UserDefaults.standard.data(forKey: childrenKey),
+                  let list = try? JSONDecoder().decode([Child].self, from: data), !list.isEmpty else { return defaultChildren }
+            return list
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: childrenKey) }
+    }
+
     static func register() {
         UserDefaults.standard.register(defaults: [
             timeGapKey: defaultTimeGap,
@@ -25,6 +45,7 @@ enum Settings {
             preselectKey: true,
             blurKey: Ranking.defaultBlurThreshold,
             confirmedOnceKey: false,
+            localModelKey: LocalVisionClassifier.defaultModel,
         ])
     }
 }
