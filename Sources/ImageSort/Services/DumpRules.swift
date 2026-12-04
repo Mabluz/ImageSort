@@ -1,7 +1,8 @@
 import Foundation
 
 /// Et barn som bilder sorteres etter.
-struct Child: Codable, Equatable, Hashable, Sendable {
+struct Child: Codable, Equatable, Hashable, Sendable, Identifiable {
+    var id = UUID()
     var name: String
     var birthDate: Date
 }
@@ -62,7 +63,7 @@ enum DumpRules {
     struct Operation: Equatable, Sendable {
         enum Kind: Equatable, Sendable { case move, copy }
         var kind: Kind
-        /// Relativ målmappe under dump, f.eks. `Thomas/1år/08-august`.
+        /// Relativ målmappe under dump, f.eks. `Ola/1år/08-august`.
         var folder: String
     }
 

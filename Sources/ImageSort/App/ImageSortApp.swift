@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct ImageSortApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = LibraryViewModel()
+    @State private var dump = DumpViewModel()
 
     init() { Settings.register() }
 
@@ -32,6 +33,7 @@ struct ImageSortApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Åpne mappe …") { model.chooseFolder() }
                     .keyboardShortcut("o")
+                OpenDumpButton()
             }
             CommandGroup(replacing: .undoRedo) {
                 Button("Angre siste sletting") { model.undo() }
@@ -40,8 +42,23 @@ struct ImageSortApp: App {
             }
         }
 
+        Window("Sorter dump", id: "dump") {
+            DumpView()
+                .environment(dump)
+        }
+        .defaultSize(width: 900, height: 680)
+
         SwiftUI.Settings {
             SettingsView()
         }
+    }
+}
+
+/// Menyvalg som åpner «Sorter dump»-vinduet.
+struct OpenDumpButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Button("Sorter dump …") { openWindow(id: "dump") }
+            .keyboardShortcut("d", modifiers: [.command, .shift])
     }
 }

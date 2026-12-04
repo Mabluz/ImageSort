@@ -3,7 +3,8 @@ import Foundation
 @testable import ImageSort
 
 /// Måler den lokale bildemodellen mot bilder som allerede er sortert. Kjøres bare manuelt:
-///   IMAGESORT_DUMP_DIR=/sti/til/dump [IMAGESORT_DUMP_LIMIT=40] [IMAGESORT_DUMP_MODEL=qwen2.5vl:7b] \
+///   IMAGESORT_DUMP_DIR=/sti/til/dump IMAGESORT_CHILDREN="Ola=2024-01-31,Kari=2019-05-17" \
+///     [IMAGESORT_DUMP_LIMIT=40] [IMAGESORT_DUMP_MODEL=qwen2.5vl:7b] \
 ///     swift test --filter DumpCalibration
 /// Leser bare filene; ingenting flyttes.
 @Suite struct DumpCalibration {
@@ -14,7 +15,14 @@ import Foundation
         let root = URL(fileURLWithPath: Self.env["IMAGESORT_DUMP_DIR"]!)
         let model = Self.env["IMAGESORT_DUMP_MODEL"] ?? LocalVisionClassifier.defaultModel
         let limit = Int(Self.env["IMAGESORT_DUMP_LIMIT"] ?? "") ?? .max
-        let children = Settings.defaultChildren
+        // Navn og fødselsdatoer kommer fra miljøet, aldri fra koden.
+        let children: [Child] = (Self.env["IMAGESORT_CHILDREN"] ?? "").split(separator: ",").compactMap { part in
+            let kv = part.split(separator: "=")
+            guard kv.count == 2 else { return nil }
+            let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current
+            return f.date(from: String(kv[1])).map { Child(name: String(kv[0]), birthDate: $0.addingTimeInterval(12 * 3600)) }
+        }
+        try #require(!children.isEmpty, "Sett IMAGESORT_CHILDREN")
 
         // Fasit: filnavn i Felles = Begge (kopiene i barnemappene telles ikke dobbelt).
         let exts: Set<String> = ["jpg", "jpeg", "png", "heic"]

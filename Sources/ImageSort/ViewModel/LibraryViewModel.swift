@@ -21,17 +21,11 @@ enum Settings {
     static let childrenKey = "children"
     static let localModelKey = "localVisionModel"
 
-    static let defaultChildren: [Child] = {
-        func d(_ y: Int, _ m: Int, _ day: Int) -> Date {
-            DumpRules.calendar.date(from: DateComponents(year: y, month: m, day: day, hour: 12))!
-        }
-        return [Child(name: "Thomas", birthDate: d(2024, 8, 1)), Child(name: "Håkon", birthDate: d(2019, 8, 19))]
-    }()
-
+    /// Barna legges inn i Innstillinger og lagres bare lokalt (aldri i koden).
     static var children: [Child] {
         get {
             guard let data = UserDefaults.standard.data(forKey: childrenKey),
-                  let list = try? JSONDecoder().decode([Child].self, from: data), !list.isEmpty else { return defaultChildren }
+                  let list = try? JSONDecoder().decode([Child].self, from: data) else { return [] }
             return list
         }
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: childrenKey) }
@@ -605,6 +599,7 @@ final class LibraryViewModel {
         // Ikke stjel taster fra tekstfelt (innstillinger) eller andre vinduer/dialoger.
         if let responder = NSApp.keyWindow?.firstResponder, responder is NSText { return false }
         if NSApp.keyWindow?.identifier?.rawValue.contains("Settings") == true { return false }
+        if NSApp.keyWindow?.identifier?.rawValue.contains("dump") == true { return false }
         if NSApp.modalWindow != nil || pendingConfirmGroupID != nil || pendingDeleteAllGroupID != nil || errorMessage != nil { return false }
 
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)

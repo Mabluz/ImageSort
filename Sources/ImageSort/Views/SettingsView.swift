@@ -25,6 +25,7 @@ struct SettingsView: View {
                 }
             }
 
+            ChildrenSection()
             LocalAISection()
 
             Section("Claude") {
@@ -130,6 +131,35 @@ struct LocalAISection: View {
         case .notRunning: return "Ollama er installert, men kjører ikke"
         case .modelMissing: return "Ollama kjører\(v), men modellen mangler"
         case .ready: return "Klar: Ollama kjører\(v) med \(model)"
+        }
+    }
+}
+
+/// Barna som «Sorter dump» skiller mellom. Lagres bare lokalt på Macen.
+struct ChildrenSection: View {
+    @State private var children: [Child] = Settings.children
+
+    var body: some View {
+        Section("Barn (Sorter dump)") {
+            ForEach($children) { $child in
+                HStack {
+                    TextField("Navn", text: $child.name).frame(maxWidth: 160)
+                    DatePicker("Født", selection: $child.birthDate, displayedComponents: .date)
+                    Spacer()
+                    Button(role: .destructive) {
+                        children.removeAll { $0 == child }
+                    } label: { Image(systemName: "minus.circle") }
+                    .buttonStyle(.borderless)
+                }
+            }
+            Button {
+                children.append(Child(name: "", birthDate: Date()))
+            } label: { Label("Legg til barn", systemImage: "plus") }
+            Text("Navnet blir mappenavnet (f.eks. «Ola/3år/08-august»). Barna skilles på alder på opptaksdatoen, ikke ansikt. Lagres bare på denne Macen.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .onChange(of: children) {
+            Settings.children = children.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
         }
     }
 }

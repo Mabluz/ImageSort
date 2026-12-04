@@ -68,6 +68,7 @@ struct ContentView: View {
                 Text("\(model.trashedCount) slettet · \(ByteCountFormatter.string(fromByteCount: model.trashedBytes, countStyle: .file)) frigjort")
                     .foregroundStyle(.secondary)
             }
+            OpenDumpToolbarButton()
             GroupingMenu()
                 .disabled(model.phase != .ready)
             CollectionMenu()
@@ -277,5 +278,13 @@ struct AlertsModifier: ViewModifier {
             } message: {
                 Text(model.errorMessage ?? "")
             }
+    }
+}
+
+struct OpenDumpToolbarButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Button { openWindow(id: "dump") } label: { Label("Sorter dump", systemImage: "person.2.crop.square.stack") }
+            .help("Sorter nye bilder i barnas mapper, Felles og Annet – lokalt (⇧⌘D)")
     }
 }
