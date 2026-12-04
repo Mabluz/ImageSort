@@ -4,6 +4,13 @@ import SwiftUI
 struct DumpView: View {
     @Environment(DumpViewModel.self) private var dump
     @State private var ollama = OllamaManager.shared
+    @State private var mlx = MLXManager.shared
+    @AppStorage(Settings.localModelKey) private var model = LocalVisionClassifier.defaultModel
+
+    private var aiState: (ready: Bool, checking: Bool) {
+        if LocalVisionClassifier.usesMLX(model) { return (mlx.state == .ready, mlx.state == .checking) }
+        return (ollama.state == .ready, ollama.state == .checking)
+    }
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -19,7 +26,9 @@ struct DumpView: View {
         .focused($focused)
         .onAppear { focused = true }
         .onKeyPress(phases: .down) { press in handleKey(press) }
-        .task { await ollama.refresh() }
+        .task {
+            if LocalVisionClassifier.usesMLX(model) { mlx.refresh(model: model) } else { await ollama.refresh() }
+        }
         .alert("Noe gikk galt", isPresented: Binding(get: { dump.errorMessage != nil },
                                                      set: { if !$0 { dump.errorMessage = nil } })) {
             Button("OK") { dump.errorMessage = nil }
@@ -48,7 +57,7 @@ struct DumpView: View {
                 } else {
                     Button { dump.start() } label: { Label("Sorter dump", systemImage: "wand.and.stars") }
                         .buttonStyle(.borderedProminent)
-                        .disabled(dump.root == nil || ollama.state != .ready)
+                        .disabled(dump.root == nil || !aiState.ready || dump.children.isEmpty)
                 }
             }
             HStack(spacing: 6) {
@@ -72,15 +81,18 @@ struct DumpView: View {
     }
 
     @ViewBuilder private var ollamaBadge: some View {
-        switch ollama.state {
-        case .ready:
-            Label("Lokal AI klar (\(ollama.model))", systemImage: "checkmark.circle.fill")
-                .font(.caption).foregroundStyle(.green)
-        case .checking:
-            Label("Sjekker lokal AI …", systemImage: "hourglass").font(.caption).foregroundStyle(.secondary)
-        default:
+        if dump.children.isEmpty {
             HStack(spacing: 6) {
-                Label("Lokal AI er ikke klar", systemImage: "exclamationmark.triangle.fill")
+                Label("Ingen barn lagt inn", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+                SettingsLink { Text("Legg inn i Innstillinger …").font(.caption) }
+            }
+        } else if aiState.ready {
+            Label("Lokal AI klar", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+        } else if aiState.checking {
+            Label("Sjekker lokal AI …", systemImage: "hourglass").font(.caption).foregroundStyle(.secondary)
+        } else {
+            HStack(spacing: 6) {
+                Label("Lokal AI er ikke satt opp", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.orange)
                 SettingsLink { Text("Ordne i Innstillinger …").font(.caption) }
             }

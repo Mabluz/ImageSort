@@ -75,11 +75,20 @@ final class DumpViewModel {
         guard LocalVisionClassifier.isLocalModel(model) else {
             fail(LocalVisionError.cloudModel(model).errorDescription); return
         }
-        guard let installed = await LocalVisionClassifier.installedModels() else {
-            fail(LocalVisionError.notRunning.errorDescription); return
+        guard !children.isEmpty else {
+            fail("Legg inn barna (navn og fødselsdato) under Innstillinger først."); return
         }
-        guard installed.contains(where: { OllamaManager.sameModel($0, model) }) else {
-            fail(LocalVisionError.modelMissing(model).errorDescription); return
+        if LocalVisionClassifier.usesMLX(model) {
+            guard MLXWorker.isInstalled, MLXWorker.isModelDownloaded(model) else {
+                fail("Den lokale AI-en (MLX) er ikke satt opp ennå. Gjør det under Innstillinger → Lokal AI."); return
+            }
+        } else {
+            guard let installed = await LocalVisionClassifier.installedModels() else {
+                fail(LocalVisionError.notRunning.errorDescription); return
+            }
+            guard installed.contains(where: { OllamaManager.sameModel($0, model) }) else {
+                fail(LocalVisionError.modelMissing(model).errorDescription); return
+            }
         }
 
         // 2. Løse filer og duplikater (tung disk-I/O utenfor hovedtråden).
@@ -115,17 +124,17 @@ final class DumpViewModel {
             if Task.isCancelled { break }
             let item = items[i]
             do {
-                let images: [String]
+                let images: [CGImage]
                 if item.isVideo {
-                    images = await DumpSorter.videoFrames(item.url).compactMap(LocalVisionClassifier.jpegBase64)
+                    images = await DumpSorter.videoFrames(item.url, maxPixel: 2048)
                 } else {
-                    images = await Task.detached { LocalVisionClassifier.jpegBase64(item.url).map { [$0] } ?? [] }.value
+                    images = await Task.detached { ImageLoader.cgImage(url: item.url, maxPixel: 2048).map { [$0] } ?? [] }.value
                 }
                 guard !images.isEmpty else {
                     items[i].status = .needsYou("Kunne ikke lese filen"); phase = .classifying(done: i + 1, total: total); continue
                 }
-                let v = try await LocalVisionClassifier.classify(imagesBase64: images, date: item.date ?? item.guessedMonth,
-                                                                 children: children, model: model)
+                let v = try await LocalVisionClassifier.classifyCombined(images: images, date: item.date ?? item.guessedMonth,
+                                                                         children: children, model: model)
                 items[i].verdict = v
                 if !v.confident {
                     items[i].status = .needsYou("Usikker" + (v.note.isEmpty ? "" : ": \(v.note)"))

@@ -51,79 +51,98 @@ struct SettingsView: View {
     }
 }
 
-/// Status og knapper for den lokale bildemodellen (Ollama) som brukes til «Sorter dump».
+/// Status og knapper for den lokale bildemodellen som brukes til «Sorter dump».
+/// Standard er MLX (Apples rammeverk, raskest på M-brikker); Ollama kan velges som alternativ.
 struct LocalAISection: View {
+    @State private var mlx = MLXManager.shared
     @State private var ollama = OllamaManager.shared
     @AppStorage(Settings.localModelKey) private var model = LocalVisionClassifier.defaultModel
 
+    private var usesMLX: Bool { LocalVisionClassifier.usesMLX(model) }
+
     var body: some View {
-        Section("Lokal AI (Ollama)") {
+        Section("Lokal AI") {
             Picker("Bildemodell", selection: $model) {
-                Text("Qwen 2.5 VL 7B (anbefalt, ~6 GB)").tag("qwen2.5vl:7b")
-                Text("Qwen 2.5 VL 32B (bedre, tregere, ~21 GB)").tag("qwen2.5vl:32b")
-                Text("Gemma 3 12B (~8 GB)").tag("gemma3:12b")
+                Text("Qwen3-VL 8B med MLX (anbefalt)").tag(MLXWorker.defaultModel)
+                Text("Qwen3-VL 8B med Ollama (tregere)").tag("qwen3-vl:8b-instruct")
             }
-            .onChange(of: model) { Task { await ollama.refresh() } }
+            .onChange(of: model) { recheck() }
 
             LabeledContent("Status") {
                 HStack(spacing: 6) {
-                    statusIcon
+                    Image(systemName: isReady ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                        .foregroundStyle(isReady ? .green : .orange)
                     Text(statusText)
                 }
             }
 
-            if let busy = ollama.busy {
+            if let busy = usesMLX ? mlx.busy : ollama.busy {
                 VStack(alignment: .leading, spacing: 4) {
-                    if let p = ollama.progress {
-                        ProgressView(value: p)
-                    } else {
-                        ProgressView().controlSize(.small)
-                    }
+                    if let p = usesMLX ? mlx.progress : ollama.progress { ProgressView(value: p) }
+                    else { ProgressView().controlSize(.small) }
                     Text(busy).font(.caption).foregroundStyle(.secondary)
                 }
             } else {
                 HStack {
-                    switch ollama.state {
-                    case .checking: EmptyView()
-                    case .notInstalled:
-                        Button(ollama.hasBrew ? "Installer Ollama" : "Last ned Ollama …") { Task { await ollama.install() } }
-                            .buttonStyle(.borderedProminent)
-                    case .notRunning:
-                        Button("Start Ollama") { Task { await ollama.start() } }
-                            .buttonStyle(.borderedProminent)
-                    case .modelMissing:
-                        Button("Last ned modellen") { Task { await ollama.pullModel() } }
-                            .buttonStyle(.borderedProminent)
-                    case .ready:
-                        Button("Oppdater modellen") { Task { await ollama.pullModel() } }
-                    }
-                    if ollama.state == .ready || ollama.state == .modelMissing {
-                        Button("Oppdater Ollama") { Task { await ollama.upgrade() } }
-                    }
+                    if usesMLX { mlxButtons } else { ollamaButtons }
                     Spacer()
-                    Button { Task { await ollama.refresh() } } label: { Image(systemName: "arrow.clockwise") }
-                        .help("Sjekk på nytt")
+                    Button { recheck() } label: { Image(systemName: "arrow.clockwise") }.help("Sjekk på nytt")
                 }
             }
-            if let e = ollama.error {
-                Text(e).font(.caption).foregroundStyle(.red)
+            if let e = usesMLX ? mlx.error : ollama.error {
+                Text(e).font(.caption).foregroundStyle(.red).textSelection(.enabled)
             }
-            Text("Brukes av «Sorter dump» til å se hvem som er på bildene. Modellen kjører helt på Macen; ingen bilder sendes ut.")
+            Text("Brukes av «Sorter dump» til å se hvem som er på bildene. Modellen kjører helt på Macen; ingen bilder sendes ut. Første oppsett laster ned ca. 7 GB.")
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .task { await ollama.refresh() }
+        .task { recheck() }
     }
 
-    @ViewBuilder private var statusIcon: some View {
+    private func recheck() {
+        if usesMLX { mlx.refresh(model: model) } else { Task { await ollama.refresh() } }
+    }
+
+    private var isReady: Bool { usesMLX ? mlx.state == .ready : ollama.state == .ready }
+
+    @ViewBuilder private var mlxButtons: some View {
+        switch mlx.state {
+        case .checking: EmptyView()
+        case .notInstalled:
+            Button("Installer lokal AI") { Task { await mlx.install(model: model) } }.buttonStyle(.borderedProminent)
+        case .modelMissing:
+            Button("Last ned modellen") { Task { await mlx.downloadModel(model) } }.buttonStyle(.borderedProminent)
+        case .ready:
+            Button("Oppdater MLX") { Task { await mlx.install(model: model) } }
+        }
+    }
+
+    @ViewBuilder private var ollamaButtons: some View {
         switch ollama.state {
-        case .checking: ProgressView().controlSize(.small)
-        case .ready: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-        case .modelMissing, .notRunning: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
-        case .notInstalled: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+        case .checking: EmptyView()
+        case .notInstalled:
+            Button(ollama.hasBrew ? "Installer Ollama" : "Last ned Ollama …") { Task { await ollama.install() } }
+                .buttonStyle(.borderedProminent)
+        case .notRunning:
+            Button("Start Ollama") { Task { await ollama.start() } }.buttonStyle(.borderedProminent)
+        case .modelMissing:
+            Button("Last ned modellen") { Task { await ollama.pullModel() } }.buttonStyle(.borderedProminent)
+        case .ready:
+            Button("Oppdater modellen") { Task { await ollama.pullModel() } }
+        }
+        if ollama.state == .ready || ollama.state == .modelMissing {
+            Button("Oppdater Ollama") { Task { await ollama.upgrade() } }
         }
     }
 
     private var statusText: String {
+        if usesMLX {
+            switch mlx.state {
+            case .checking: return "Sjekker …"
+            case .notInstalled: return "Ikke installert"
+            case .modelMissing: return "Installert, men modellen er ikke lastet ned"
+            case .ready: return "Klar (kjører med MLX på Macen)"
+            }
+        }
         let v = ollama.version.map { " (v\($0))" } ?? ""
         switch ollama.state {
         case .checking: return "Sjekker …"
@@ -147,7 +166,7 @@ struct ChildrenSection: View {
                     DatePicker("Født", selection: $child.birthDate, displayedComponents: .date)
                     Spacer()
                     Button(role: .destructive) {
-                        children.removeAll { $0 == child }
+                        children.removeAll { $0.id == child.id }
                     } label: { Image(systemName: "minus.circle") }
                     .buttonStyle(.borderless)
                 }

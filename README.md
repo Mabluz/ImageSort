@@ -58,6 +58,33 @@ Bruker [Claude Code](https://claude.com/claude-code) på Macen, og dermed Claude
 
 Modell velges i Innstillinger (⌘,). Uten Claude fungerer alt annet helt offline.
 
+## Sorter dump (lokalt, uten Claude)
+Sorterer nye bilder og videoer som ligger løst i en «dump»-mappe inn i barnas mapper, `Felles/` og `Annet/`, etter alder og måned. Alt skjer på Macen.
+
+**Oppsett (én gang):**
+1. Innstillinger (⌘,) → **Barn**: legg inn navn og fødselsdato. Navnet blir mappenavnet. Barna lagres bare på denne Macen.
+2. Innstillinger → **Lokal AI** → **Installer lokal AI**. Dette installerer Apples MLX og bildemodellen Qwen3-VL 8B, ca. 7 GB.
+3. Åpne **Sorter dump** (⇧⌘D) og velg dump-mappen.
+
+**Mappestruktur:**
+- `<Barn>/<alder>år/<MM-måned>/` når bare ett barn er med.
+- `Felles/<år>/<MM-måned>/` når begge er med. Appen lager i tillegg en kopi i hvert barns mappe.
+- `Annet/<år>/<MM-måned>/` når ingen av barna er med.
+- `…/ukjent-dato/<år-MM-måned>/` for filer uten dato, som Snapchat, Messenger og `received_`.
+
+**Slik avgjøres hvem som er på bildet:**
+- Barna skilles på **alder på opptaksdatoen**, ikke på ansikt. Derfor fungerer det like godt etter hvert som barna blir eldre.
+- Appen gjør to uavhengige vurderinger av hvert bilde:
+  - modellen ser hele bildet
+  - Apple Vision lager et utsnitt av hver person, og modellen anslår alderen på hvert utsnitt
+- Bare når begge vurderingene er sikre og enige, sorteres bildet automatisk. Ellers havner det i **«Trenger deg»**, der du velger med T, H, B eller A og trykker Enter.
+
+**Sikkerhet:**
+- Byte-identiske duplikater av allerede sorterte filer legges i Papirkurven.
+- Appen overskriver aldri og sletter aldri for godt.
+- Appen rører bare løse filer i roten av dump-mappen.
+- ⌘Z angrer en hel sortering.
+
 ## Justere grupperingen
 Trykk **Gruppering** (slider-ikonet) i verktøylinjen. Grupperingen oppdateres med en gang du drar:
 - **Hvor like må bildene være?** Dra mot venstre hvis forskjellige motiver havner i samme gruppe. Dra mot høyre hvis bilder av samme motiv deles opp. Standard er 0,60.
