@@ -599,7 +599,7 @@ final class LibraryViewModel {
         // Ikke stjel taster fra tekstfelt (innstillinger) eller andre vinduer/dialoger.
         if let responder = NSApp.keyWindow?.firstResponder, responder is NSText { return false }
         if NSApp.keyWindow?.identifier?.rawValue.contains("Settings") == true { return false }
-        if NSApp.keyWindow?.identifier?.rawValue.contains("dump") == true { return false }
+        if NSApp.keyWindow?.identifier?.rawValue.contains("dump") == true || NSApp.keyWindow?.title == "Sorter dump" { return false }
         if NSApp.modalWindow != nil || pendingConfirmGroupID != nil || pendingDeleteAllGroupID != nil || errorMessage != nil { return false }
 
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)

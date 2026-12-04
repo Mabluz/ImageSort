@@ -133,3 +133,35 @@ import Foundation
         #expect(DumpSorter.guessMonth(from: []) == nil)
     }
 }
+
+@Suite struct DumpChoiceTests {
+    @MainActor func model() -> DumpViewModel {
+        let m = DumpViewModel()
+        m.items = (1...3).map {
+            var i = DumpItem(url: URL(fileURLWithPath: "/tmp/\($0).jpg"), isVideo: false, date: Date())
+            i.status = .needsYou("Usikker"); return i
+        }
+        return m
+    }
+
+    @Test @MainActor func mouseChoiceStaysOnClickedImage() {
+        let m = model()
+        m.focusedID = m.items[0].id
+        m.set(.other, for: m.items[1].id)            // klikk på knapp under bilde 2
+        #expect(m.items[1].manual == .other)
+        #expect(m.items[0].manual == nil)
+        #expect(m.focusedID == m.items[1].id)
+    }
+
+    @Test @MainActor func keyboardChoiceAdvancesToNextUndecided() {
+        let m = model()
+        m.focusedID = m.items[0].id
+        m.setFocused(.both)
+        #expect(m.items[0].manual == .both)
+        #expect(m.focusedID == m.items[1].id)
+        m.setFocused(nil, advance: false)            // ⌫ fjerner valget på bilde 2
+        #expect(m.items[1].manual == nil)
+        #expect(m.focusedID == m.items[1].id)
+        #expect(m.decidedCount == 1)
+    }
+}

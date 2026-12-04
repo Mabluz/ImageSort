@@ -189,24 +189,28 @@ final class DumpViewModel {
 
     // MARK: - «Trenger deg»
 
-    func set(_ who: Who, for id: URL) {
+    /// Setter hvem som er på bildet. Med `advance` (tastatur) flyttes markeringen til neste bilde
+    /// som ikke er bestemt; med mus blir markeringen stående på bildet du klikket på.
+    func set(_ who: Who?, for id: URL, advance: Bool = false) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         items[i].manual = who
-        // Hopp videre til neste som ikke er bestemt.
+        focusedID = id
+        guard advance, who != nil else { return }
         let open = needsYou
         if let pos = open.firstIndex(where: { $0.id == id }) {
-            focusedID = open[(pos + 1)...].first(where: { $0.manual == nil })?.id ?? id
+            focusedID = open[(pos + 1)...].first(where: { $0.manual == nil })?.id
+                ?? open[(pos + 1)...].first?.id ?? id
         }
     }
 
-    func setFocused(_ who: Who) {
-        if let id = focusedID { set(who, for: id) }
+    func setFocused(_ who: Who?, advance: Bool = true) {
+        if let id = focusedID ?? needsYou.first?.id { set(who, for: id, advance: advance) }
     }
 
     func moveFocus(_ delta: Int) {
         let list = needsYou
         guard !list.isEmpty else { return }
-        let pos = list.firstIndex { $0.id == focusedID } ?? 0
+        guard let pos = list.firstIndex(where: { $0.id == focusedID }) else { focusedID = list.first?.id; return }
         focusedID = list[max(0, min(list.count - 1, pos + delta))].id
     }
 

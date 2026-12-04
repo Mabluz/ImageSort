@@ -20,6 +20,7 @@ struct DumpView: View {
             content
         }
         .frame(minWidth: 760, minHeight: 520)
+        .onGeometryChange(for: Int.self) { max(1, Int(($0.size.width - 32 + 12) / (220 + 12))) } action: { columnsGuess = $0 }
         .background(Color(nsColor: .windowBackgroundColor))
         .focusable()
         .focusEffectDisabled()
@@ -110,12 +111,19 @@ struct DumpView: View {
                 Text("Løse bilder og videoer i dump-mappen sorteres i barnas mapper, Felles og Annet etter alder og måned. Alt skjer på Macen. Det appen er sikker på, sorteres med en gang. Resten legges fram for deg her.")
             }
         default:
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    summarySection
-                    if !dump.needsYou.isEmpty { needsYouSection }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        summarySection
+                        if !dump.needsYou.isEmpty { needsYouSection }
+                    }
+                    .padding(16)
                 }
-                .padding(16)
+                .onChange(of: dump.focusedID) {
+                    if let id = dump.focusedID {
+                        withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
+                    }
+                }
             }
         }
     }
@@ -150,13 +158,15 @@ struct DumpView: View {
                     .disabled(dump.decidedCount == 0 || dump.isRunning)
                     .keyboardShortcut(.return, modifiers: [])
             }
-            Text("Velg hvem som er på bildet: \(keyHelp) · ←/→ for å bla · Enter sorterer de valgte. Dobbeltklikk åpner filen.")
+            Text("Klikk på en knapp under bildet, eller bruk tastaturet på det markerte bildet: \(keyHelp) (hopper til neste) · ←/→ ↑/↓ for å bla · ⌫ fjerner valget · Enter sorterer de valgte. Dobbeltklikk på bildet åpner filen.")
                 .font(.caption).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12)], spacing: 12) {
+                .fixedSize(horizontal: false, vertical: true)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
                 ForEach(dump.needsYou) { item in
-                    DumpCell(item: item, focused: item.id == dump.focusedID, choices: choices)
-                        .onTapGesture(count: 2) { NSWorkspace.shared.open(item.url) }
-                        .onTapGesture { dump.focusedID = item.id; focused = true }
+                    DumpCell(item: item, focused: item.id == dump.focusedID, choices: choices,
+                             onChoose: { who in dump.set(who, for: item.id); focused = true },
+                             onFocus: { dump.focusedID = item.id; focused = true })
+                        .id(item.id)
                 }
             }
         }
@@ -172,6 +182,9 @@ struct DumpView: View {
         choices.map { "\(String($0.key).uppercased()) = \($0.who.label)" }.joined(separator: ", ")
     }
 
+    /// Omtrent antall kolonner i rutenettet (for ↑/↓).
+    @State private var columnsGuess = 3
+
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
         if press.modifiers.contains(.command) {
             if press.characters == "z", dump.canUndo { dump.undo(); return .handled }
@@ -180,6 +193,9 @@ struct DumpView: View {
         switch press.key {
         case .leftArrow: dump.moveFocus(-1); return .handled
         case .rightArrow: dump.moveFocus(1); return .handled
+        case .upArrow: dump.moveFocus(-columnsGuess); return .handled
+        case .downArrow: dump.moveFocus(columnsGuess); return .handled
+        case .delete, .deleteForward: dump.setFocused(nil, advance: false); return .handled
         default: break
         }
         if let c = press.characters.lowercased().first, let choice = choices.first(where: { $0.key == c }) {
@@ -191,10 +207,11 @@ struct DumpView: View {
 }
 
 struct DumpCell: View {
-    @Environment(DumpViewModel.self) private var dump
     let item: DumpItem
     let focused: Bool
     let choices: [(key: Character, who: Who)]
+    let onChoose: (Who) -> Void
+    let onFocus: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -209,10 +226,15 @@ struct DumpCell: View {
                 .frame(height: 160)
                 .frame(maxWidth: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+                // Klikk-områdene gjelder bare bildet, så de ikke stjeler klikk fra knappene under.
+                .onTapGesture(count: 2) { NSWorkspace.shared.open(item.url) }
+                .onTapGesture { onFocus() }
                 if let who = item.manual {
-                    Text(who.label)
-                        .font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 3)
+                    Label(who.label, systemImage: "checkmark.circle.fill")
+                        .font(.callout.bold()).padding(.horizontal, 10).padding(.vertical, 4)
                         .background(.green, in: Capsule()).foregroundStyle(.white).padding(6)
+                        .allowsHitTesting(false)
                 }
             }
             Text(item.fileName).font(.caption).lineLimit(1).truncationMode(.middle)
@@ -224,16 +246,25 @@ struct DumpCell: View {
             }
             HStack(spacing: 4) {
                 ForEach(choices, id: \.key) { c in
-                    Button(c.who.label) { dump.set(c.who, for: item.id) }
-                        .controlSize(.small)
-                        .buttonStyle(.bordered)
-                        .tint(item.who == c.who ? .accentColor : nil)
+                    let chosen = item.manual == c.who
+                    Button { onChoose(c.who) } label: {
+                        VStack(spacing: 0) {
+                            Text(c.who.label).font(.caption.weight(chosen ? .bold : .regular)).lineLimit(1)
+                            Text(String(c.key).uppercased()).font(.system(size: 9)).foregroundStyle(chosen ? .white.opacity(0.8) : .secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(chosen ? .green : Color.secondary.opacity(0.35))
+                    .controlSize(.small)
+                    .help("\(c.who.label) (tast \(String(c.key).uppercased()))")
                 }
             }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(focused ? Color.accentColor : .clear, lineWidth: 2.5))
+        .background(RoundedRectangle(cornerRadius: 10).fill(item.manual != nil ? Color.green.opacity(0.10) : Color.secondary.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 10)
+            .stroke(focused ? Color.accentColor : (item.manual != nil ? Color.green.opacity(0.6) : .clear), lineWidth: focused ? 3 : 1.5))
     }
 }
 
