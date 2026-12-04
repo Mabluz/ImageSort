@@ -47,24 +47,36 @@ import Foundation
         var perClass: [String: (Int, Int)] = [:]
         let start = Date()
         for (url, who) in truth {
-            guard let img = LocalVisionClassifier.jpegBase64(url) else { continue }
             let date = FolderScanner.captureDate(of: url) ?? FolderScanner.dateFromFileName(url.lastPathComponent)
             let t0 = Date()
-            let v = try await LocalVisionClassifier.classify(imagesBase64: [img], date: date, children: children, model: model)
+            let v: VisionVerdict
+            if Self.env["IMAGESORT_DUMP_MODE"] == "crops" {
+                guard let cg = ImageLoader.cgImage(url: url, maxPixel: 2048) else { continue }
+                v = try await LocalVisionClassifier.classifyByCrops(images: [cg], date: date, children: children, model: model)
+            } else {
+                guard let img = LocalVisionClassifier.jpegBase64(url) else { continue }
+                v = try await LocalVisionClassifier.classify(imagesBase64: [img], date: date, children: children, model: model,
+                                                             useAges: Self.env["IMAGESORT_DUMP_MODE"] != "names")
+            }
             n += 1
             let hit = v.who == who
             if hit { ok += 1 }
             if v.confident { sure += 1; if hit { sureOk += 1 } }
             let c = perClass[who.label] ?? (0, 0)
             perClass[who.label] = (c.0 + (hit ? 1 : 0), c.1 + 1)
-            print(String(format: "%@ %@ fasit=%@ svar=%@ %@ %.1fs  %@", hit ? "✓" : "✗",
+            log(String(format: "%@ %@ fasit=%@ svar=%@ %@ %.1fs  %@", hit ? "✓" : "✗",
                          url.lastPathComponent, who.label, v.who.label, v.confident ? "sikker" : "usikker",
                          Date().timeIntervalSince(t0), v.note))
         }
         let secs = Date().timeIntervalSince(start)
-        print("\n== \(model): \(ok)/\(n) riktige (\(100 * ok / max(n, 1)) %)")
-        print("== sikre: \(sure)/\(n) (\(100 * sure / max(n, 1)) %), av dem riktige: \(sureOk)/\(sure) (\(100 * sureOk / max(sure, 1)) %)")
-        for (k, v) in perClass.sorted(by: { $0.key < $1.key }) { print("== \(k): \(v.0)/\(v.1)") }
-        print(String(format: "== %.1f s per bilde", secs / Double(max(n, 1))))
+        log("\n== \(model): \(ok)/\(n) riktige (\(100 * ok / max(n, 1)) %)")
+        log("== sikre: \(sure)/\(n) (\(100 * sure / max(n, 1)) %), av dem riktige: \(sureOk)/\(sure) (\(100 * sureOk / max(sure, 1)) %)")
+        for (k, v) in perClass.sorted(by: { $0.key < $1.key }) { log("== \(k): \(v.0)/\(v.1)") }
+        log(String(format: "== %.1f s per bilde", secs / Double(max(n, 1))))
     }
+}
+
+/// Skriver uten buffer (stderr), så fremdriften kan følges i en loggfil.
+private func log(_ s: String) {
+    FileHandle.standardError.write(Data((s + "\n").utf8))
 }

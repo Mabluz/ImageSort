@@ -58,6 +58,18 @@ import Foundation
         #expect(throws: LocalVisionError.self) { try LocalVisionClassifier.parse("nei", children: kids) }
     }
 
+    @Test func matchesEstimatedAges() {
+        let date = d(2023, 6, 25)   // Lille 0,3 år, Stor 5 år
+        #expect(LocalVisionClassifier.matchAges([0.5], date: date, children: kids).who == .child("Lille"))
+        #expect(LocalVisionClassifier.matchAges([5.5, 35], date: date, children: kids).who == .child("Stor"))
+        #expect(LocalVisionClassifier.matchAges([0.8, 6], date: date, children: kids).who == .both)
+        // Stor anslått for ung, men klart eldre enn Lille → begge.
+        #expect(LocalVisionClassifier.matchAges([3.5, 6.5], date: date, children: kids).who == .both)
+        // Samme barn anslått litt ulikt to ganger → fortsatt ett barn.
+        #expect(LocalVisionClassifier.matchAges([0.5, 0.8], date: date, children: kids).who == .child("Lille"))
+        #expect(LocalVisionClassifier.matchAges([], date: date, children: kids).who == .other)
+    }
+
     @Test func refusesCloudModels() {
         #expect(LocalVisionClassifier.isLocalModel("qwen2.5vl:7b"))
         #expect(!LocalVisionClassifier.isLocalModel("qwen3-next:80b-cloud"))
